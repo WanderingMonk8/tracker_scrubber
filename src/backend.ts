@@ -1,10 +1,11 @@
 import type { SpindleAPI } from 'lumiverse-spindle-types'
-import { parseTagPairs, scrubTaggedBlocks } from './scrubber'
+import { parseTagPairs, scrubTaggedBlocks, selectMessagesToScrub } from './scrubber'
 
 declare const spindle: SpindleAPI
 
 type TrackerScrubberConfig = {
   messageLimit: number
+  preserveFromBeginning: number
   tagNames: string
 }
 
@@ -16,6 +17,7 @@ type FrontendPayload = {
 const CONFIG_PATH = 'config.json'
 const DEFAULT_CONFIG: TrackerScrubberConfig = {
   messageLimit: 20,
+  preserveFromBeginning: 0,
   tagNames: '',
 }
 const MAX_MESSAGES = 1000
@@ -28,6 +30,10 @@ function normalizeConfig(value: unknown): TrackerScrubberConfig {
   const messageLimit = Number.isFinite(numericLimit)
     ? Math.min(MAX_MESSAGES, Math.max(1, Math.trunc(numericLimit)))
     : DEFAULT_CONFIG.messageLimit
+  const numericPreserve = Number(candidate.preserveFromBeginning)
+  const preserveFromBeginning = Number.isFinite(numericPreserve)
+    ? Math.min(MAX_MESSAGES, Math.max(0, Math.trunc(numericPreserve)))
+    : DEFAULT_CONFIG.preserveFromBeginning
 
   const storedTagNames = typeof candidate.tagNames === 'string'
     ? candidate.tagNames
@@ -37,6 +43,7 @@ function normalizeConfig(value: unknown): TrackerScrubberConfig {
 
   return {
     messageLimit,
+    preserveFromBeginning,
     tagNames: storedTagNames,
   }
 }
@@ -87,7 +94,11 @@ async function scrubActiveChat(config: TrackerScrubberConfig, userId: string) {
   }
 
   const allMessages = await spindle.chat.getMessages(activeChat.id)
-  const recentMessages = allMessages.slice(-config.messageLimit)
+  const recentMessages = selectMessagesToScrub(
+    allMessages,
+    config.messageLimit,
+    config.preserveFromBeginning,
+  )
   let changedMessages = 0
   let removedBlocks = 0
   let failedMessages = 0

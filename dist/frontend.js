@@ -23,7 +23,11 @@ function parseTagPairs(input) {
 }
 
 // src/frontend.ts
-var DEFAULT_CONFIG = { messageLimit: 20, tagNames: "" };
+var DEFAULT_CONFIG = {
+  messageLimit: 20,
+  preserveFromBeginning: 0,
+  tagNames: ""
+};
 function makeElement(tagName, className) {
   const element = document.createElement(tagName);
   if (className) element.className = className;
@@ -140,6 +144,20 @@ function setup(ctx) {
   const limitHint = makeElement("span", "tracker-scrubber__hint");
   limitHint.textContent = "Starts at the most recent message and works backwards. Default: 20.";
   limitField.append(limitLabel, limitInput, limitHint);
+  const preserveField = makeElement("div", "tracker-scrubber__field");
+  const preserveLabel = makeElement("label", "tracker-scrubber__label");
+  preserveLabel.textContent = "Messages to preserve from the beginning";
+  const preserveInput = makeElement("input");
+  preserveInput.type = "number";
+  preserveInput.min = "0";
+  preserveInput.max = "1000";
+  preserveInput.step = "1";
+  preserveInput.value = String(DEFAULT_CONFIG.preserveFromBeginning);
+  preserveInput.id = "tracker-scrubber-preserve";
+  preserveLabel.htmlFor = preserveInput.id;
+  const preserveHint = makeElement("span", "tracker-scrubber__hint");
+  preserveHint.textContent = "Leaves this many of the oldest messages untouched. Set to 0 to include them. Default: 0.";
+  preserveField.append(preserveLabel, preserveInput, preserveHint);
   const tagsField = makeElement("div", "tracker-scrubber__field");
   const tagsLabel = makeElement("label", "tracker-scrubber__label");
   tagsLabel.textContent = "Tracker tags";
@@ -157,7 +175,7 @@ function setup(ctx) {
   const status = makeElement("div", "tracker-scrubber__status");
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
-  panel.append(intro, limitField, tagsField, scrubButton, status);
+  panel.append(intro, limitField, preserveField, tagsField, scrubButton, status);
   tab.root.replaceChildren(panel);
   let hasUserEdited = false;
   let saveTimer;
@@ -165,6 +183,10 @@ function setup(ctx) {
   let requestTimer;
   const readConfig = () => ({
     messageLimit: Math.min(1e3, Math.max(1, Math.trunc(Number(limitInput.value) || 20))),
+    preserveFromBeginning: Math.min(
+      1e3,
+      Math.max(0, Math.trunc(Number(preserveInput.value) || 0))
+    ),
     tagNames: tagsInput.value
   });
   const setStatus = (message, kind = "info") => {
@@ -180,10 +202,12 @@ function setup(ctx) {
     }, 350);
   };
   limitInput.addEventListener("input", queueSave);
+  preserveInput.addEventListener("input", queueSave);
   tagsInput.addEventListener("input", queueSave);
   scrubButton.addEventListener("click", async () => {
     const config = readConfig();
     limitInput.value = String(config.messageLimit);
+    preserveInput.value = String(config.preserveFromBeginning);
     try {
       const tags = parseTagPairs(config.tagNames);
       if (tags.length === 0) throw new Error("Enter at least one tag name.");
@@ -192,9 +216,10 @@ function setup(ctx) {
       tagsInput.focus();
       return;
     }
+    const preserveNote = config.preserveFromBeginning > 0 ? ` The first ${config.preserveFromBeginning} message(s) will be preserved.` : "";
     const { confirmed } = await ctx.ui.showConfirm({
       title: "Scrub tracker blocks?",
-      message: `This permanently edits up to ${config.messageLimit} recent messages and all of their swipe variants in the active chat.`,
+      message: `This permanently edits up to ${config.messageLimit} recent messages and all of their swipe variants in the active chat.${preserveNote}`,
       variant: "warning",
       confirmLabel: "Scrub messages"
     });
@@ -213,6 +238,9 @@ function setup(ctx) {
     const payload = rawPayload && typeof rawPayload === "object" ? rawPayload : {};
     if (payload.type === "config" && payload.config && !hasUserEdited) {
       limitInput.value = String(payload.config.messageLimit ?? DEFAULT_CONFIG.messageLimit);
+      preserveInput.value = String(
+        payload.config.preserveFromBeginning ?? DEFAULT_CONFIG.preserveFromBeginning
+      );
       tagsInput.value = payload.config.tagNames ?? "";
       return;
     }

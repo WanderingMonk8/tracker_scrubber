@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseTagNames, parseTagPairs, scrubTaggedBlocks } from '../src/scrubber'
+import {
+  parseTagNames,
+  parseTagPairs,
+  scrubTaggedBlocks,
+  selectMessagesToScrub,
+} from '../src/scrubber'
 
 test('parses comma-separated tag names and removes duplicates case-insensitively', () => {
   assert.deepEqual(
@@ -102,4 +107,23 @@ test('asymmetric pairs only match their configured closing tag', () => {
 test('does not touch incomplete or unrelated tags', () => {
   const input = '<tracker>unfinished <other>safe</other>'
   assert.deepEqual(scrubTaggedBlocks(input, ['tracker']), { text: input, removed: 0 })
+})
+
+test('selects the newest messages when nothing is preserved', () => {
+  const messages = ['m1', 'm2', 'm3', 'm4', 'm5']
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 0), ['m3', 'm4', 'm5'])
+})
+
+test('preserves the oldest messages before selecting the newest messages', () => {
+  const messages = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10']
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 2), ['m8', 'm9', 'm10'])
+  assert.deepEqual(selectMessagesToScrub(messages, 8, 2), [
+    'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10',
+  ])
+})
+
+test('returns no messages when everything is preserved', () => {
+  const messages = ['m1', 'm2', 'm3']
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 3), [])
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 10), [])
 })

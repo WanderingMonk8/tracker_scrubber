@@ -43,11 +43,18 @@ function scrubTaggedBlocks(text, tagPairs) {
   }
   return { text: scrubbed, removed };
 }
+function selectMessagesToScrub(messages, messageLimit, preserveFromBeginning) {
+  const limit = Math.max(0, Math.trunc(messageLimit));
+  const preserve = Math.max(0, Math.trunc(preserveFromBeginning));
+  const start = Math.max(preserve, messages.length - limit);
+  return messages.slice(start);
+}
 
 // src/backend.ts
 var CONFIG_PATH = "config.json";
 var DEFAULT_CONFIG = {
   messageLimit: 20,
+  preserveFromBeginning: 0,
   tagNames: ""
 };
 var MAX_MESSAGES = 1e3;
@@ -56,9 +63,12 @@ function normalizeConfig(value) {
   const candidate = value;
   const numericLimit = Number(candidate.messageLimit);
   const messageLimit = Number.isFinite(numericLimit) ? Math.min(MAX_MESSAGES, Math.max(1, Math.trunc(numericLimit))) : DEFAULT_CONFIG.messageLimit;
+  const numericPreserve = Number(candidate.preserveFromBeginning);
+  const preserveFromBeginning = Number.isFinite(numericPreserve) ? Math.min(MAX_MESSAGES, Math.max(0, Math.trunc(numericPreserve))) : DEFAULT_CONFIG.preserveFromBeginning;
   const storedTagNames = typeof candidate.tagNames === "string" ? candidate.tagNames : typeof candidate.tagPairs === "string" ? migrateLegacyTagPairs(candidate.tagPairs) : "";
   return {
     messageLimit,
+    preserveFromBeginning,
     tagNames: storedTagNames
   };
 }
@@ -97,7 +107,11 @@ async function scrubActiveChat(config, userId) {
     throw new Error("Open a chat before running Tracker Scrubber.");
   }
   const allMessages = await spindle.chat.getMessages(activeChat.id);
-  const recentMessages = allMessages.slice(-config.messageLimit);
+  const recentMessages = selectMessagesToScrub(
+    allMessages,
+    config.messageLimit,
+    config.preserveFromBeginning
+  );
   let changedMessages = 0;
   let removedBlocks = 0;
   let failedMessages = 0;

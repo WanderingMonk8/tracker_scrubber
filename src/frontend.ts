@@ -3,6 +3,7 @@ import { parseTagPairs } from './scrubber'
 
 type Config = {
   messageLimit: number
+  preserveFromBeginning: number
   tagNames: string
 }
 
@@ -20,7 +21,11 @@ type BackendPayload = {
   }
 }
 
-const DEFAULT_CONFIG: Config = { messageLimit: 20, tagNames: '' }
+const DEFAULT_CONFIG: Config = {
+  messageLimit: 20,
+  preserveFromBeginning: 0,
+  tagNames: '',
+}
 
 function makeElement<K extends keyof HTMLElementTagNameMap>(
   tagName: K,
@@ -148,6 +153,22 @@ export function setup(ctx: SpindleFrontendContext) {
   limitHint.textContent = 'Starts at the most recent message and works backwards. Default: 20.'
   limitField.append(limitLabel, limitInput, limitHint)
 
+  const preserveField = makeElement('div', 'tracker-scrubber__field')
+  const preserveLabel = makeElement('label', 'tracker-scrubber__label')
+  preserveLabel.textContent = 'Messages to preserve from the beginning'
+  const preserveInput = makeElement('input')
+  preserveInput.type = 'number'
+  preserveInput.min = '0'
+  preserveInput.max = '1000'
+  preserveInput.step = '1'
+  preserveInput.value = String(DEFAULT_CONFIG.preserveFromBeginning)
+  preserveInput.id = 'tracker-scrubber-preserve'
+  preserveLabel.htmlFor = preserveInput.id
+  const preserveHint = makeElement('span', 'tracker-scrubber__hint')
+  preserveHint.textContent =
+    'Leaves this many of the oldest messages untouched. Set to 0 to include them. Default: 0.'
+  preserveField.append(preserveLabel, preserveInput, preserveHint)
+
   const tagsField = makeElement('div', 'tracker-scrubber__field')
   const tagsLabel = makeElement('label', 'tracker-scrubber__label')
   tagsLabel.textContent = 'Tracker tags'
@@ -169,7 +190,7 @@ export function setup(ctx: SpindleFrontendContext) {
   status.setAttribute('role', 'status')
   status.setAttribute('aria-live', 'polite')
 
-  panel.append(intro, limitField, tagsField, scrubButton, status)
+  panel.append(intro, limitField, preserveField, tagsField, scrubButton, status)
   tab.root.replaceChildren(panel)
 
   let hasUserEdited = false
@@ -179,6 +200,10 @@ export function setup(ctx: SpindleFrontendContext) {
 
   const readConfig = (): Config => ({
     messageLimit: Math.min(1000, Math.max(1, Math.trunc(Number(limitInput.value) || 20))),
+    preserveFromBeginning: Math.min(
+      1000,
+      Math.max(0, Math.trunc(Number(preserveInput.value) || 0)),
+    ),
     tagNames: tagsInput.value,
   })
 
@@ -197,11 +222,13 @@ export function setup(ctx: SpindleFrontendContext) {
   }
 
   limitInput.addEventListener('input', queueSave)
+  preserveInput.addEventListener('input', queueSave)
   tagsInput.addEventListener('input', queueSave)
 
   scrubButton.addEventListener('click', async () => {
     const config = readConfig()
     limitInput.value = String(config.messageLimit)
+    preserveInput.value = String(config.preserveFromBeginning)
 
     try {
       const tags = parseTagPairs(config.tagNames)
@@ -212,9 +239,13 @@ export function setup(ctx: SpindleFrontendContext) {
       return
     }
 
+    const preserveNote = config.preserveFromBeginning > 0
+      ? ` The first ${config.preserveFromBeginning} message(s) will be preserved.`
+      : ''
+
     const { confirmed } = await ctx.ui.showConfirm({
       title: 'Scrub tracker blocks?',
-      message: `This permanently edits up to ${config.messageLimit} recent messages and all of their swipe variants in the active chat.`,
+      message: `This permanently edits up to ${config.messageLimit} recent messages and all of their swipe variants in the active chat.${preserveNote}`,
       variant: 'warning',
       confirmLabel: 'Scrub messages',
     })
@@ -239,6 +270,9 @@ export function setup(ctx: SpindleFrontendContext) {
 
     if (payload.type === 'config' && payload.config && !hasUserEdited) {
       limitInput.value = String(payload.config.messageLimit ?? DEFAULT_CONFIG.messageLimit)
+      preserveInput.value = String(
+        payload.config.preserveFromBeginning ?? DEFAULT_CONFIG.preserveFromBeginning,
+      )
       tagsInput.value = payload.config.tagNames ?? ''
       return
     }
