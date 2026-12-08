@@ -25,7 +25,7 @@ function parseTagPairs(input) {
 // src/frontend.ts
 var DEFAULT_CONFIG = {
   messageLimit: 20,
-  preserveFromBeginning: 0,
+  preserveCount: 0,
   scanFromBeginning: false,
   tagNames: ""
 };
@@ -175,7 +175,7 @@ function setup(ctx) {
   preserveInput.min = "0";
   preserveInput.max = "1000";
   preserveInput.step = "1";
-  preserveInput.value = String(DEFAULT_CONFIG.preserveFromBeginning);
+  preserveInput.value = String(DEFAULT_CONFIG.preserveCount);
   preserveInput.id = "tracker-scrubber-preserve";
   preserveLabel.htmlFor = preserveInput.id;
   const preserveHint = makeElement("span", "tracker-scrubber__hint");
@@ -190,9 +190,19 @@ function setup(ctx) {
   const beginLabel = makeElement("span", "tracker-scrubber__label");
   beginLabel.textContent = "Scrub from the beginning instead";
   const beginHint = makeElement("span", "tracker-scrubber__hint");
-  beginHint.textContent = "Starts after the preserved messages and moves forward. When unchecked, the scrubber scans the newest messages.";
+  beginHint.textContent = "Scans forward from the oldest eligible message. The preserve option then applies to the newest messages.";
   beginCopy.append(beginLabel, beginHint);
   beginField.append(beginInput, beginCopy);
+  const updatePreserveCopy = () => {
+    if (beginInput.checked) {
+      preserveLabel.textContent = "Messages to preserve from the end";
+      preserveHint.textContent = "Leaves this many of the newest messages untouched. Set to 0 to include them. Default: 0.";
+    } else {
+      preserveLabel.textContent = "Messages to preserve from the beginning";
+      preserveHint.textContent = "Leaves this many of the oldest messages untouched. Set to 0 to include them. Default: 0.";
+    }
+  };
+  updatePreserveCopy();
   const tagsField = makeElement("div", "tracker-scrubber__field");
   const tagsLabel = makeElement("label", "tracker-scrubber__label");
   tagsLabel.textContent = "Tracker tags";
@@ -218,7 +228,7 @@ function setup(ctx) {
   let requestTimer;
   const readConfig = () => ({
     messageLimit: Math.min(1e3, Math.max(1, Math.trunc(Number(limitInput.value) || 20))),
-    preserveFromBeginning: Math.min(
+    preserveCount: Math.min(
       1e3,
       Math.max(0, Math.trunc(Number(preserveInput.value) || 0))
     ),
@@ -239,12 +249,15 @@ function setup(ctx) {
   };
   limitInput.addEventListener("input", queueSave);
   preserveInput.addEventListener("input", queueSave);
-  beginInput.addEventListener("change", queueSave);
+  beginInput.addEventListener("change", () => {
+    updatePreserveCopy();
+    queueSave();
+  });
   tagsInput.addEventListener("input", queueSave);
   scrubButton.addEventListener("click", async () => {
     const config = readConfig();
     limitInput.value = String(config.messageLimit);
-    preserveInput.value = String(config.preserveFromBeginning);
+    preserveInput.value = String(config.preserveCount);
     try {
       const tags = parseTagPairs(config.tagNames);
       if (tags.length === 0) throw new Error("Enter at least one tag name.");
@@ -253,7 +266,7 @@ function setup(ctx) {
       tagsInput.focus();
       return;
     }
-    const preserveNote = config.preserveFromBeginning > 0 ? ` The first ${config.preserveFromBeginning} message(s) will be preserved.` : "";
+    const preserveNote = config.preserveCount > 0 ? ` The ${config.scanFromBeginning ? "newest" : "first"} ${config.preserveCount} message(s) will be preserved.` : "";
     const scope = config.scanFromBeginning ? `up to ${config.messageLimit} messages starting from the beginning of the chat` : `up to ${config.messageLimit} recent messages`;
     const { confirmed } = await ctx.ui.showConfirm({
       title: "Scrub tracker blocks?",
@@ -277,9 +290,10 @@ function setup(ctx) {
     if (payload.type === "config" && payload.config && !hasUserEdited) {
       limitInput.value = String(payload.config.messageLimit ?? DEFAULT_CONFIG.messageLimit);
       preserveInput.value = String(
-        payload.config.preserveFromBeginning ?? DEFAULT_CONFIG.preserveFromBeginning
+        payload.config.preserveCount ?? DEFAULT_CONFIG.preserveCount
       );
       beginInput.checked = payload.config.scanFromBeginning === true;
+      updatePreserveCopy();
       tagsInput.value = payload.config.tagNames ?? "";
       return;
     }

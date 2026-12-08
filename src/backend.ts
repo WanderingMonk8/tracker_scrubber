@@ -5,7 +5,7 @@ declare const spindle: SpindleAPI
 
 type TrackerScrubberConfig = {
   messageLimit: number
-  preserveFromBeginning: number
+  preserveCount: number
   scanFromBeginning: boolean
   tagNames: string
 }
@@ -18,7 +18,7 @@ type FrontendPayload = {
 const CONFIG_PATH = 'config.json'
 const DEFAULT_CONFIG: TrackerScrubberConfig = {
   messageLimit: 20,
-  preserveFromBeginning: 0,
+  preserveCount: 0,
   scanFromBeginning: false,
   tagNames: '',
 }
@@ -27,15 +27,21 @@ const MAX_MESSAGES = 1000
 function normalizeConfig(value: unknown): TrackerScrubberConfig {
   if (!value || typeof value !== 'object') return { ...DEFAULT_CONFIG }
 
-  const candidate = value as Partial<TrackerScrubberConfig> & { tagPairs?: unknown }
+  const candidate = value as Partial<TrackerScrubberConfig> & {
+    tagPairs?: unknown
+    /** Legacy name used before the scan direction could be reversed. */
+    preserveFromBeginning?: unknown
+  }
   const numericLimit = Number(candidate.messageLimit)
   const messageLimit = Number.isFinite(numericLimit)
     ? Math.min(MAX_MESSAGES, Math.max(1, Math.trunc(numericLimit)))
     : DEFAULT_CONFIG.messageLimit
-  const numericPreserve = Number(candidate.preserveFromBeginning)
-  const preserveFromBeginning = Number.isFinite(numericPreserve)
+  const numericPreserve = Number(
+    candidate.preserveCount ?? candidate.preserveFromBeginning,
+  )
+  const preserveCount = Number.isFinite(numericPreserve)
     ? Math.min(MAX_MESSAGES, Math.max(0, Math.trunc(numericPreserve)))
-    : DEFAULT_CONFIG.preserveFromBeginning
+    : DEFAULT_CONFIG.preserveCount
   const scanFromBeginning = candidate.scanFromBeginning === true
 
   const storedTagNames = typeof candidate.tagNames === 'string'
@@ -46,7 +52,7 @@ function normalizeConfig(value: unknown): TrackerScrubberConfig {
 
   return {
     messageLimit,
-    preserveFromBeginning,
+    preserveCount,
     scanFromBeginning,
     tagNames: storedTagNames,
   }
@@ -101,7 +107,7 @@ async function scrubActiveChat(config: TrackerScrubberConfig, userId: string) {
   const recentMessages = selectMessagesToScrub(
     allMessages,
     config.messageLimit,
-    config.preserveFromBeginning,
+    config.preserveCount,
     config.scanFromBeginning,
   )
   let changedMessages = 0

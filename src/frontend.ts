@@ -3,7 +3,7 @@ import { parseTagPairs } from './scrubber'
 
 type Config = {
   messageLimit: number
-  preserveFromBeginning: number
+  preserveCount: number
   scanFromBeginning: boolean
   tagNames: string
 }
@@ -24,7 +24,7 @@ type BackendPayload = {
 
 const DEFAULT_CONFIG: Config = {
   messageLimit: 20,
-  preserveFromBeginning: 0,
+  preserveCount: 0,
   scanFromBeginning: false,
   tagNames: '',
 }
@@ -185,7 +185,7 @@ export function setup(ctx: SpindleFrontendContext) {
   preserveInput.min = '0'
   preserveInput.max = '1000'
   preserveInput.step = '1'
-  preserveInput.value = String(DEFAULT_CONFIG.preserveFromBeginning)
+  preserveInput.value = String(DEFAULT_CONFIG.preserveCount)
   preserveInput.id = 'tracker-scrubber-preserve'
   preserveLabel.htmlFor = preserveInput.id
   const preserveHint = makeElement('span', 'tracker-scrubber__hint')
@@ -203,9 +203,22 @@ export function setup(ctx: SpindleFrontendContext) {
   beginLabel.textContent = 'Scrub from the beginning instead'
   const beginHint = makeElement('span', 'tracker-scrubber__hint')
   beginHint.textContent =
-    'Starts after the preserved messages and moves forward. When unchecked, the scrubber scans the newest messages.'
+    'Scans forward from the oldest eligible message. The preserve option then applies to the newest messages.'
   beginCopy.append(beginLabel, beginHint)
   beginField.append(beginInput, beginCopy)
+
+  const updatePreserveCopy = () => {
+    if (beginInput.checked) {
+      preserveLabel.textContent = 'Messages to preserve from the end'
+      preserveHint.textContent =
+        'Leaves this many of the newest messages untouched. Set to 0 to include them. Default: 0.'
+    } else {
+      preserveLabel.textContent = 'Messages to preserve from the beginning'
+      preserveHint.textContent =
+        'Leaves this many of the oldest messages untouched. Set to 0 to include them. Default: 0.'
+    }
+  }
+  updatePreserveCopy()
 
   const tagsField = makeElement('div', 'tracker-scrubber__field')
   const tagsLabel = makeElement('label', 'tracker-scrubber__label')
@@ -238,7 +251,7 @@ export function setup(ctx: SpindleFrontendContext) {
 
   const readConfig = (): Config => ({
     messageLimit: Math.min(1000, Math.max(1, Math.trunc(Number(limitInput.value) || 20))),
-    preserveFromBeginning: Math.min(
+    preserveCount: Math.min(
       1000,
       Math.max(0, Math.trunc(Number(preserveInput.value) || 0)),
     ),
@@ -262,13 +275,16 @@ export function setup(ctx: SpindleFrontendContext) {
 
   limitInput.addEventListener('input', queueSave)
   preserveInput.addEventListener('input', queueSave)
-  beginInput.addEventListener('change', queueSave)
+  beginInput.addEventListener('change', () => {
+    updatePreserveCopy()
+    queueSave()
+  })
   tagsInput.addEventListener('input', queueSave)
 
   scrubButton.addEventListener('click', async () => {
     const config = readConfig()
     limitInput.value = String(config.messageLimit)
-    preserveInput.value = String(config.preserveFromBeginning)
+    preserveInput.value = String(config.preserveCount)
 
     try {
       const tags = parseTagPairs(config.tagNames)
@@ -279,8 +295,8 @@ export function setup(ctx: SpindleFrontendContext) {
       return
     }
 
-    const preserveNote = config.preserveFromBeginning > 0
-      ? ` The first ${config.preserveFromBeginning} message(s) will be preserved.`
+    const preserveNote = config.preserveCount > 0
+      ? ` The ${config.scanFromBeginning ? 'newest' : 'first'} ${config.preserveCount} message(s) will be preserved.`
       : ''
     const scope = config.scanFromBeginning
       ? `up to ${config.messageLimit} messages starting from the beginning of the chat`
@@ -314,9 +330,10 @@ export function setup(ctx: SpindleFrontendContext) {
     if (payload.type === 'config' && payload.config && !hasUserEdited) {
       limitInput.value = String(payload.config.messageLimit ?? DEFAULT_CONFIG.messageLimit)
       preserveInput.value = String(
-        payload.config.preserveFromBeginning ?? DEFAULT_CONFIG.preserveFromBeginning,
+        payload.config.preserveCount ?? DEFAULT_CONFIG.preserveCount,
       )
       beginInput.checked = payload.config.scanFromBeginning === true
+      updatePreserveCopy()
       tagsInput.value = payload.config.tagNames ?? ''
       return
     }

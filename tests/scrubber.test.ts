@@ -127,11 +127,11 @@ test('preserves the oldest messages before selecting the newest messages', () =>
   ])
 })
 
-test('preserved messages stay protected when scanning from the beginning', () => {
+test('preserves the newest messages when scanning from the beginning', () => {
   const messages = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10']
-  assert.deepEqual(selectMessagesToScrub(messages, 3, 2, true), ['m3', 'm4', 'm5'])
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 2, true), ['m1', 'm2', 'm3'])
   assert.deepEqual(selectMessagesToScrub(messages, 8, 2, true), [
-    'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10',
+    'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8',
   ])
 })
 
