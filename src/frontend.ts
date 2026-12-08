@@ -75,17 +75,21 @@ export function setup(ctx: SpindleFrontendContext) {
       gap: 8px;
       cursor: pointer;
     }
-    .tracker-scrubber__checkbox input {
+    .tracker-scrubber .tracker-scrubber__checkbox input[type='checkbox'] {
       flex: 0 0 auto;
-      width: auto;
-      margin: 3px 0 0;
+      width: 15px;
+      height: 15px;
+      min-width: 15px;
+      margin: 2px 0 0;
       padding: 0;
       accent-color: var(--lumiverse-accent);
     }
     .tracker-scrubber__checkbox-text {
       display: flex;
+      flex: 1 1 auto;
       flex-direction: column;
       gap: 2px;
+      min-width: 0;
     }
     .tracker-scrubber input,
     .tracker-scrubber textarea {
