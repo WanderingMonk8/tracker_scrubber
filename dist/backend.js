@@ -43,11 +43,12 @@ function scrubTaggedBlocks(text, tagPairs) {
   }
   return { text: scrubbed, removed };
 }
-function selectMessagesToScrub(messages, messageLimit, preserveFromBeginning) {
+function selectMessagesToScrub(messages, messageLimit, preserveFromBeginning, fromBeginning) {
   const limit = Math.max(0, Math.trunc(messageLimit));
   const preserve = Math.max(0, Math.trunc(preserveFromBeginning));
-  const start = Math.max(preserve, messages.length - limit);
-  return messages.slice(start);
+  if (limit === 0) return [];
+  const eligibleMessages = messages.slice(preserve);
+  return fromBeginning ? eligibleMessages.slice(0, limit) : eligibleMessages.slice(-limit);
 }
 
 // src/backend.ts
@@ -55,6 +56,7 @@ var CONFIG_PATH = "config.json";
 var DEFAULT_CONFIG = {
   messageLimit: 20,
   preserveFromBeginning: 0,
+  scanFromBeginning: false,
   tagNames: ""
 };
 var MAX_MESSAGES = 1e3;
@@ -65,10 +67,12 @@ function normalizeConfig(value) {
   const messageLimit = Number.isFinite(numericLimit) ? Math.min(MAX_MESSAGES, Math.max(1, Math.trunc(numericLimit))) : DEFAULT_CONFIG.messageLimit;
   const numericPreserve = Number(candidate.preserveFromBeginning);
   const preserveFromBeginning = Number.isFinite(numericPreserve) ? Math.min(MAX_MESSAGES, Math.max(0, Math.trunc(numericPreserve))) : DEFAULT_CONFIG.preserveFromBeginning;
+  const scanFromBeginning = candidate.scanFromBeginning === true;
   const storedTagNames = typeof candidate.tagNames === "string" ? candidate.tagNames : typeof candidate.tagPairs === "string" ? migrateLegacyTagPairs(candidate.tagPairs) : "";
   return {
     messageLimit,
     preserveFromBeginning,
+    scanFromBeginning,
     tagNames: storedTagNames
   };
 }
@@ -110,7 +114,8 @@ async function scrubActiveChat(config, userId) {
   const recentMessages = selectMessagesToScrub(
     allMessages,
     config.messageLimit,
-    config.preserveFromBeginning
+    config.preserveFromBeginning,
+    config.scanFromBeginning
   );
   let changedMessages = 0;
   let removedBlocks = 0;

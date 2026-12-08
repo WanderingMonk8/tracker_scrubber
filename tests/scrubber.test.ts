@@ -111,19 +111,34 @@ test('does not touch incomplete or unrelated tags', () => {
 
 test('selects the newest messages when nothing is preserved', () => {
   const messages = ['m1', 'm2', 'm3', 'm4', 'm5']
-  assert.deepEqual(selectMessagesToScrub(messages, 3, 0), ['m3', 'm4', 'm5'])
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 0, false), ['m3', 'm4', 'm5'])
+})
+
+test('selects messages from the beginning when requested', () => {
+  const messages = ['m1', 'm2', 'm3', 'm4', 'm5']
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 0, true), ['m1', 'm2', 'm3'])
 })
 
 test('preserves the oldest messages before selecting the newest messages', () => {
   const messages = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10']
-  assert.deepEqual(selectMessagesToScrub(messages, 3, 2), ['m8', 'm9', 'm10'])
-  assert.deepEqual(selectMessagesToScrub(messages, 8, 2), [
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 2, false), ['m8', 'm9', 'm10'])
+  assert.deepEqual(selectMessagesToScrub(messages, 8, 2, false), [
+    'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10',
+  ])
+})
+
+test('preserved messages stay protected when scanning from the beginning', () => {
+  const messages = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10']
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 2, true), ['m3', 'm4', 'm5'])
+  assert.deepEqual(selectMessagesToScrub(messages, 8, 2, true), [
     'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10',
   ])
 })
 
 test('returns no messages when everything is preserved', () => {
   const messages = ['m1', 'm2', 'm3']
-  assert.deepEqual(selectMessagesToScrub(messages, 3, 3), [])
-  assert.deepEqual(selectMessagesToScrub(messages, 3, 10), [])
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 3, false), [])
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 10, false), [])
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 3, true), [])
+  assert.deepEqual(selectMessagesToScrub(messages, 3, 10, true), [])
 })

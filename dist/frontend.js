@@ -26,6 +26,7 @@ function parseTagPairs(input) {
 var DEFAULT_CONFIG = {
   messageLimit: 20,
   preserveFromBeginning: 0,
+  scanFromBeginning: false,
   tagNames: ""
 };
 function makeElement(tagName, className) {
@@ -62,6 +63,24 @@ function setup(ctx) {
       color: var(--lumiverse-text-muted);
       font-size: 11px;
       line-height: 1.4;
+    }
+    .tracker-scrubber__checkbox {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .tracker-scrubber__checkbox input {
+      flex: 0 0 auto;
+      width: auto;
+      margin: 3px 0 0;
+      padding: 0;
+      accent-color: var(--lumiverse-accent);
+    }
+    .tracker-scrubber__checkbox-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
     .tracker-scrubber input,
     .tracker-scrubber textarea {
@@ -129,7 +148,7 @@ function setup(ctx) {
   });
   const panel = makeElement("div", "tracker-scrubber");
   const intro = makeElement("p", "tracker-scrubber__intro");
-  intro.textContent = "Permanently remove configured tracker blocks from the newest messages in the active chat.";
+  intro.textContent = "Permanently remove configured tracker blocks from the selected messages in the active chat.";
   const limitField = makeElement("div", "tracker-scrubber__field");
   const limitLabel = makeElement("label", "tracker-scrubber__label");
   limitLabel.textContent = "Messages to scan";
@@ -142,7 +161,7 @@ function setup(ctx) {
   limitInput.id = "tracker-scrubber-limit";
   limitLabel.htmlFor = limitInput.id;
   const limitHint = makeElement("span", "tracker-scrubber__hint");
-  limitHint.textContent = "Starts at the most recent message and works backwards. Default: 20.";
+  limitHint.textContent = "Maximum number of messages to examine per scrub. Default: 20.";
   limitField.append(limitLabel, limitInput, limitHint);
   const preserveField = makeElement("div", "tracker-scrubber__field");
   const preserveLabel = makeElement("label", "tracker-scrubber__label");
@@ -158,6 +177,18 @@ function setup(ctx) {
   const preserveHint = makeElement("span", "tracker-scrubber__hint");
   preserveHint.textContent = "Leaves this many of the oldest messages untouched. Set to 0 to include them. Default: 0.";
   preserveField.append(preserveLabel, preserveInput, preserveHint);
+  const beginField = makeElement("label", "tracker-scrubber__checkbox");
+  const beginInput = makeElement("input");
+  beginInput.type = "checkbox";
+  beginInput.checked = DEFAULT_CONFIG.scanFromBeginning;
+  beginInput.id = "tracker-scrubber-scan-from-beginning";
+  const beginCopy = makeElement("span", "tracker-scrubber__checkbox-text");
+  const beginLabel = makeElement("span", "tracker-scrubber__label");
+  beginLabel.textContent = "Scrub from the beginning instead";
+  const beginHint = makeElement("span", "tracker-scrubber__hint");
+  beginHint.textContent = "Starts after the preserved messages and moves forward. When unchecked, the scrubber scans the newest messages.";
+  beginCopy.append(beginLabel, beginHint);
+  beginField.append(beginInput, beginCopy);
   const tagsField = makeElement("div", "tracker-scrubber__field");
   const tagsLabel = makeElement("label", "tracker-scrubber__label");
   tagsLabel.textContent = "Tracker tags";
@@ -175,7 +206,7 @@ function setup(ctx) {
   const status = makeElement("div", "tracker-scrubber__status");
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
-  panel.append(intro, limitField, preserveField, tagsField, scrubButton, status);
+  panel.append(intro, limitField, preserveField, beginField, tagsField, scrubButton, status);
   tab.root.replaceChildren(panel);
   let hasUserEdited = false;
   let saveTimer;
@@ -187,6 +218,7 @@ function setup(ctx) {
       1e3,
       Math.max(0, Math.trunc(Number(preserveInput.value) || 0))
     ),
+    scanFromBeginning: beginInput.checked,
     tagNames: tagsInput.value
   });
   const setStatus = (message, kind = "info") => {
@@ -203,6 +235,7 @@ function setup(ctx) {
   };
   limitInput.addEventListener("input", queueSave);
   preserveInput.addEventListener("input", queueSave);
+  beginInput.addEventListener("change", queueSave);
   tagsInput.addEventListener("input", queueSave);
   scrubButton.addEventListener("click", async () => {
     const config = readConfig();
@@ -217,9 +250,10 @@ function setup(ctx) {
       return;
     }
     const preserveNote = config.preserveFromBeginning > 0 ? ` The first ${config.preserveFromBeginning} message(s) will be preserved.` : "";
+    const scope = config.scanFromBeginning ? `up to ${config.messageLimit} messages starting from the beginning of the chat` : `up to ${config.messageLimit} recent messages`;
     const { confirmed } = await ctx.ui.showConfirm({
       title: "Scrub tracker blocks?",
-      message: `This permanently edits up to ${config.messageLimit} recent messages and all of their swipe variants in the active chat.${preserveNote}`,
+      message: `This permanently edits ${scope} and all of their swipe variants in the active chat.${preserveNote}`,
       variant: "warning",
       confirmLabel: "Scrub messages"
     });
@@ -241,6 +275,7 @@ function setup(ctx) {
       preserveInput.value = String(
         payload.config.preserveFromBeginning ?? DEFAULT_CONFIG.preserveFromBeginning
       );
+      beginInput.checked = payload.config.scanFromBeginning === true;
       tagsInput.value = payload.config.tagNames ?? "";
       return;
     }

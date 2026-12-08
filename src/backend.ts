@@ -6,6 +6,7 @@ declare const spindle: SpindleAPI
 type TrackerScrubberConfig = {
   messageLimit: number
   preserveFromBeginning: number
+  scanFromBeginning: boolean
   tagNames: string
 }
 
@@ -18,6 +19,7 @@ const CONFIG_PATH = 'config.json'
 const DEFAULT_CONFIG: TrackerScrubberConfig = {
   messageLimit: 20,
   preserveFromBeginning: 0,
+  scanFromBeginning: false,
   tagNames: '',
 }
 const MAX_MESSAGES = 1000
@@ -34,6 +36,7 @@ function normalizeConfig(value: unknown): TrackerScrubberConfig {
   const preserveFromBeginning = Number.isFinite(numericPreserve)
     ? Math.min(MAX_MESSAGES, Math.max(0, Math.trunc(numericPreserve)))
     : DEFAULT_CONFIG.preserveFromBeginning
+  const scanFromBeginning = candidate.scanFromBeginning === true
 
   const storedTagNames = typeof candidate.tagNames === 'string'
     ? candidate.tagNames
@@ -44,6 +47,7 @@ function normalizeConfig(value: unknown): TrackerScrubberConfig {
   return {
     messageLimit,
     preserveFromBeginning,
+    scanFromBeginning,
     tagNames: storedTagNames,
   }
 }
@@ -98,6 +102,7 @@ async function scrubActiveChat(config: TrackerScrubberConfig, userId: string) {
     allMessages,
     config.messageLimit,
     config.preserveFromBeginning,
+    config.scanFromBeginning,
   )
   let changedMessages = 0
   let removedBlocks = 0

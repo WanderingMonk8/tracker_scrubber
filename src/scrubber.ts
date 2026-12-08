@@ -84,17 +84,24 @@ export function scrubTaggedBlocks(
 }
 
 /**
- * Select the newest messages to scrub while leaving the configured number of
- * oldest messages untouched. At most `messageLimit` messages are returned.
+ * Select the messages to scrub while leaving the configured number of oldest
+ * messages untouched. At most `messageLimit` messages are returned. Newest
+ * messages are selected by default; `fromBeginning` selects the oldest
+ * eligible messages instead.
  */
 export function selectMessagesToScrub<T>(
   messages: readonly T[],
   messageLimit: number,
   preserveFromBeginning: number,
+  fromBeginning: boolean,
 ): T[] {
   const limit = Math.max(0, Math.trunc(messageLimit))
   const preserve = Math.max(0, Math.trunc(preserveFromBeginning))
-  const start = Math.max(preserve, messages.length - limit)
+  if (limit === 0) return []
 
-  return messages.slice(start)
+  const eligibleMessages = messages.slice(preserve)
+
+  return fromBeginning
+    ? eligibleMessages.slice(0, limit)
+    : eligibleMessages.slice(-limit)
 }
